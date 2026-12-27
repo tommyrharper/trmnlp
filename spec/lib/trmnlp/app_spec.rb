@@ -403,6 +403,28 @@ RSpec.describe TRMNLP::App do
       expect(last_response.status).to eq(400)
     end
 
+    it 'rejects a mismatched state from the browser that connected' do
+      get '/oauth/connect'
+      get '/oauth/callback?code=abc&state=forged'
+
+      expect(last_response.status).to eq(400)
+    end
+
+    it 'accepts a callback without a state from the browser that connected' do
+      get '/oauth/connect'
+      get '/oauth/callback?code=abc&site_id=1'
+
+      expect(context.oauth_session).to have_received(:complete).with(hash_including(code: 'abc'))
+    end
+
+    it 'rejects a callback without a state from another browser' do
+      get '/oauth/connect'
+      clear_cookies
+      get '/oauth/callback?code=abc&site_id=1'
+
+      expect(last_response.status).to eq(400)
+    end
+
     it 'surfaces a provider error' do
       get '/oauth/callback?error=access_denied'
 

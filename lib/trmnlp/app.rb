@@ -12,6 +12,8 @@ require_relative 'screenshot'
 
 module TRMNLP
   class App < Sinatra::Base
+    OAUTH_STATE_COOKIE = 'trmnlp_oauth_state'
+
     # Sinatra settings
     set :views, File.join(File.dirname(__FILE__), '..', '..', 'web', 'views')
     set :public_folder, File.join(File.dirname(__FILE__), '..', '..', 'web', 'public')
@@ -174,19 +176,20 @@ module TRMNLP
       halt 400, 'OAuth is not configured. Add the oauth_* keys to src/settings.yml.' unless @oauth_session.configured?
 
       state = SecureRandom.hex(16)
-      if @oauth_session.pkce?
-        verifier = OAuth::Pkce.verifier
-        challenge = OAuth::Pkce.challenge(verifier)
-      end
+      verifier = OAuth::Pkce.verifier if @oauth_session.pkce?
+      challenge = OAuth::Pkce.challenge(verifier) if verifier
       @oauth_state[state] = verifier
+      response.set_cookie(OAUTH_STATE_COOKIE, value: state, path: '/oauth', httponly: true, same_site: :lax)
       redirect @oauth_session.authorize_url(redirect_uri: oauth_callback_uri, state:, code_challenge: challenge)
     end
 
     get '/oauth/callback' do
       halt 400, "OAuth provider returned an error: #{params[:error]}" if params[:error]
-      halt 400, 'OAuth state mismatch. Restart at /oauth/connect.' unless @oauth_state.key?(params[:state])
+      # Some providers, such as SolarEdge, do not send the state back.
+      state = params.fetch(:state) { request.cookies[OAUTH_STATE_COOKIE] }
+      halt 400, 'OAuth state mismatch. Restart at /oauth/connect.' unless @oauth_state.key?(state)
 
-      verifier = @oauth_state.delete(params[:state])
+      verifier = @oauth_state.delete(state)
       @oauth_session.complete(code: params[:code], redirect_uri: oauth_callback_uri, code_verifier: verifier)
       @poller.poll_data
       redirect '/'

@@ -1,6 +1,10 @@
 
 # Changelog
 
+## Unreleased
+
+- `trmnlp serve` connects to OAuth2 providers that do not send `state` back, such as SolarEdge. Before, the callback failed with `OAuth state mismatch`.
+
 ## 0.35.4
 
 - `trmnlp test` no longer calls text cut on a device the Framework scales, such as the TRMNL X, when all its letters show. The cut check measured each letter's ink in whole pixels and then scaled the rounding error up with the screen.
